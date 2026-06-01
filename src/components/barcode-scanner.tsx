@@ -130,12 +130,14 @@ export function BarcodeScanner({
   onScan,
   onClose,
   className,
+  continuous = false,
 }: {
   onScan?: (result: BarcodeResult) => void
   onClose?: () => void
   className?: string
+  continuous?: boolean
 }) {
-  const [state, setState] = useState<"idle" | "scanning" | "result">("idle")
+  const [state, setState] = useState<"idle" | "scanning" | "result">(continuous ? "scanning" : "idle")
   const [result, setResult] = useState<BarcodeResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [facing, setFacing] = useState<"environment" | "user">("environment")
@@ -154,9 +156,10 @@ export function BarcodeScanner({
       format: code.format,
       timestamp: Date.now(),
     }
+    onScan?.(r)
+    if (continuous) return // keep scanning, never show result
     setResult(r)
     setState("result")
-    onScan?.(r)
   }
 
   const handleError = (error: IScannerError) => {

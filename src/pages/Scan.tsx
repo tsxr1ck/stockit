@@ -1,17 +1,72 @@
-import { useState } from "react"
+import { useState, useCallback, useRef, useEffect } from "react"
 import { BarcodeScanner, type BarcodeResult } from "@/components/barcode-scanner"
+import { ProductForm } from "@/components/product-form"
+import { useInventory } from "@/hooks/useInventory"
+import type { Product } from "@/hooks/useInventory"
 import { Button } from "@/components/ui/button"
-import { History, Trash2, Package, ChevronRight, ScanLine, Barcode } from "lucide-react"
+import { History, Trash2, Package, ChevronRight, ScanLine, Barcode, CheckCircle2 } from "lucide-react"
 
 export default function Scan() {
+  const { getProduct, updateStock, saveProduct } = useInventory()
   const [history, setHistory] = useState<BarcodeResult[]>([])
   const [showHistory, setShowHistory] = useState(false)
+  const [scannedCode, setScannedCode] = useState<string | null>(null)
+  const [showForm, setShowForm] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
+  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
-  const handleScan = (result: BarcodeResult) => {
-    setHistory((prev) => [result, ...prev].slice(0, 50))
+  const showToast = (message: string) => {
+    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current)
+    setToast(message)
+    toastTimeoutRef.current = setTimeout(() => setToast(null), 3000)
+  }
+
+  useEffect(() => {
+    return () => {
+      if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current)
+    }
+  }, [])
+
+  const handleScan = useCallback(
+    (result: BarcodeResult) => {
+      setHistory((prev) => [result, ...prev].slice(0, 50))
+
+      const existingProduct = getProduct(result.value)
+
+      if (existingProduct) {
+        updateStock(result.value, 1)
+        showToast(`+1 ${existingProduct.name} — Qty: ${existingProduct.qty + 1}`)
+      } else {
+        setScannedCode(result.value)
+        setShowForm(true)
+      }
+    },
+    [getProduct, updateStock],
+  )
+
+  const handleSave = (product: Product) => {
+    saveProduct(product)
+    setShowForm(false)
+    setScannedCode(null)
+    showToast(`Saved: ${product.name}`)
+  }
+
+  const handleBack = () => {
+    setShowForm(false)
+    setScannedCode(null)
   }
 
   const clearHistory = () => setHistory([])
+
+  if (showForm) {
+    return (
+      <ProductForm
+        barcode={scannedCode}
+        onSave={handleSave}
+        onBack={handleBack}
+      />
+    )
+  }
 
   if (showHistory) {
     return (
@@ -78,6 +133,16 @@ export default function Scan() {
 
   return (
     <div className="min-h-dvh bg-background flex flex-col">
+      {/* Success toast */}
+      {toast && (
+        <div className="absolute top-4 inset-x-4 z-50 mx-auto max-w-sm">
+          <div className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 shadow-lg backdrop-blur-xl">
+            <CheckCircle2 className="size-5 text-emerald-500 shrink-0" />
+            <p className="text-sm font-medium text-emerald-700 dark:text-emerald-300">{toast}</p>
+          </div>
+        </div>
+      )}
+
       <header className="sticky top-0 z-10 bg-background/80 backdrop-blur-xl border-b border-border">
         <div className="flex items-center justify-between px-4 h-14">
           <div className="flex items-center gap-2">
